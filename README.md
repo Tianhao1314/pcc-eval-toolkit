@@ -1,5 +1,6 @@
 # pcc-eval-toolkit
 
+[English](README.md) | [简体中文](README.zh-CN.md)
 [![selftest](https://github.com/Tianhao1314/pcc-eval-toolkit/actions/workflows/test.yml/badge.svg)](https://github.com/Tianhao1314/pcc-eval-toolkit/actions/workflows/test.yml)
 
 **Honest rate-distortion evaluation for compression research: Bjontegaard-Delta metrics with hard validity gates, a defensible single-point metric, and publication-style RD overlay plots.**
