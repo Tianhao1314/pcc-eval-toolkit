@@ -1,0 +1,10 @@
+[project]
+name = "pcc-eval-toolkit"
+version = "0.1.0"
+description = "Honest rate-distortion evaluation: gate-checked Bjontegaard metrics, matched-quality point comparison, RD overlay plots"
+requires-python = ">=3.9"
+dependencies = ["numpy", "scipy", "matplotlib"]
+license = {text = "MIT"}
+
+[tool.setuptools]
+packages = ["pcc_eval"]
