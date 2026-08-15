@@ -28,6 +28,8 @@ from scipy.interpolate import Akima1DInterpolator
 
 MIN_POINTS = 4  # Akima needs >=3; we require 4 so no segment is degenerate.
 
+_trapz = getattr(np, "trapezoid", None) or np.trapz  # numpy 2.x renamed trapz -> trapezoid
+
 
 @dataclass
 class GateFailure:
@@ -86,7 +88,7 @@ def bd_rate(rate_anchor, quality_anchor, rate_test, quality_test,
     fa = Akima1DInterpolator(qa, la)
     ft = Akima1DInterpolator(qt, lt)
     grid = np.linspace(lo, hi, 1000)
-    avg_diff = float(np.trapz(ft(grid) - fa(grid), grid) / (hi - lo))
+    avg_diff = float(_trapz(ft(grid) - fa(grid), grid) / (hi - lo))
     return BDResult(value=(10.0 ** avg_diff - 1.0) * 100.0, quality_lo=lo, quality_hi=hi)
 
 
@@ -114,5 +116,5 @@ def bd_quality(rate_anchor, quality_anchor, rate_test, quality_test,
     fa = Akima1DInterpolator(la, qa)
     ft = Akima1DInterpolator(lt, qt)
     grid = np.linspace(lo, hi, 1000)
-    avg = float(np.trapz(ft(grid) - fa(grid), grid) / (hi - lo))
+    avg = float(_trapz(ft(grid) - fa(grid), grid) / (hi - lo))
     return BDResult(value=avg, quality_lo=lo, quality_hi=hi)
