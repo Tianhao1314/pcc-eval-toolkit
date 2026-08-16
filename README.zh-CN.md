@@ -34,12 +34,59 @@ python examples/demo.py           # 用合成数据渲染上面的示例图
 | `pcc_eval.bdrate` | BD-rate 与 BD-quality,(质量, log 码率)平面 Akima 插值,门槛校验 |
 | `pcc_eval.matched` | 定率单点的同质量码率比(仅插值,禁止外推) |
 | `pcc_eval.plot` | 多面板 RD 叠图:逐序列 + 平均,图例内嵌 BD 判决(或拒绝原因) |
-| `pcc_eval.selftest` | 解析解自检:恒等曲线 → 精确 0.00%,码率 ×1.1 → 精确 +10%,门槛拒绝验证 |
+| `pcc_eval.roundtrip` | 与编解码器无关的往返 / 确定性 / 比特级一致性检查;失败时报出第一个不一致的字节偏移或点索引 |
+| `pcc_eval.selftest` | 解析解自检:恒等曲线 → 精确 0.00%,码率 ×1.1 → 精确 +10%,门槛拒绝验证,以及每项往返检查各自对准一个专为击穿它而造的玩具编解码器 |
+
+## 出数之前:这个编解码器自洽吗
+
+一个连自己码流都复现不出来的编解码器,它的 RD 点不算结果。
+`pcc_eval.roundtrip` 接收一对 `encode` / `decode` 可调用对象,先把必须成立的事查掉:
+
+```python
+from pcc_eval.roundtrip import verify_roundtrip
+
+report = verify_roundtrip(encode, decode, cloud)   # encode(cloud)->bytes, decode(bytes)->cloud
+assert report.ok, report.summary()
+```
+
+| 检查项 | 必须成立的事 |
+|---|---|
+| `encoder_determinism` | 同一份点云编码两次,码流逐字节一致 |
+| `decoder_determinism` | 同一条码流解码两次,点云一致 |
+| `reencode_bit_exactness` | `encode(decode(bits)) == bits`,逐字节 |
+| `reconstruction_fidelity` | 重建与输入一致:精确,或落在你声明的容差内 |
+| `context_agreement` | 你提供的两个编码器(CPU 与 GPU、两个种子、两个构建)产出同一条码流 |
+
+三点与 BD 门槛同一套哲学:
+
+- **`reencode_bit_exactness` 对有损编解码器同样适用。**重建允许与输入不同,
+  但拿重建再编一次**不允许**改变码流。一旦改变,说明编解码两端对内部状态的理解不一致,
+  在长序列上只会越漂越远;
+- **没有声明,就不做检查。**有损编解码器若未给出容差,`reconstruction_fidelity`
+  会被**跳过**,而不是悄悄判过;
+- **失败必须带位置。**只回一个真假,等于告诉你「有 bug」——这你本来就知道:
+
+```
+toy codec: FAIL (300 points, 3361 bytes)
+  PASS encoder_determinism: 3 encodes agreed, 3361 bytes
+  PASS decoder_determinism: 3 decodes agreed
+  FAIL reencode_bit_exactness [at 18]: re-encoded stream differs at byte 18
+      original:   45 98 09 d8 8f 65 16 c6  (from offset 14)
+      re-encoded: 45 98 09 d8 97 63 16 c6  (from offset 14)
+  FAIL reconstruction_fidelity [at 137]: geometry differs at point 137: [900, 993, 734] vs [900, 994, 734]
+```
+
+最值得记住的一种情况:某个编解码器的头部带了一个解码端会丢掉的字段,
+于是它**每一个点都重建正确**,码流却复现不出来。只比点云的测试会判它「正确」。
+自检里就放了这样一个编解码器,外加一个带未播种随机数的、一个会丢掉某一个点的、
+以及一个量化器——每一个都对准它要击穿的那项检查。
+因为一套连「专门写来骗过它的编解码器」都抓不住的验证工具,只是装饰。
 
 ## 这套工具所固化的实践
 
 - **先自校准,再测量。**anchor-vs-anchor 必须精确等于 0.00%——自检把这变成一条命令的证明,并且应该跑在 CI 里(本仓库如此);
 - **被拒绝的度量也是结果。**点数表和拒绝原因告诉你*还缺哪些实验*——在某序列旁边打印 `pts=1, need >= 4` 是路线图,不是报错;
+- **自洽先于准确。**确定性与比特级往返都很便宜,却是下游每一个数字的前提;但把它们建立起来**不等于**符合某项标准的一致性(conformance),本仓库不作此声称;
 - **单点对比允许存在,但必须贴标签。**定率学习编码器很常见;不做斜率假设也能诚实地把它们与曲线对比——前提是这个度量永远不伪装成 BD-rate。
 
 ## 许可
