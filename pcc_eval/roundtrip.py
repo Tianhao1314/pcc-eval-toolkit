@@ -1,8 +1,7 @@
 """Round-trip and determinism checks for a codec, with hard failure locations.
 
-An RD point from a codec that cannot reproduce its own bitstream is not a
-result. This module answers the questions that come *before* any rate or
-distortion number is worth reading. You supply two callables::
+The checks measure distinct properties. Select and interpret them according
+to the guarantees of the codec being evaluated. Supply two callables::
 
     encode(cloud) -> bytes
     decode(bytes) -> cloud
@@ -10,8 +9,6 @@ distortion number is worth reading. You supply two callables::
 and it checks:
 
 * **encoder determinism** — the same input encoded twice is byte identical.
-  An encoder that is not deterministic cannot be conformance tested at all,
-  and its rate points are not reproducible, including by you next week.
 * **decoder determinism** — the same bitstream decoded twice gives the same
   cloud.
 * **bit-exact re-encode** — ``encode(decode(bits)) == bits``, byte for byte.
@@ -26,17 +23,16 @@ Design decisions, matching the rest of this toolkit:
   exists, which you already knew. Every failure here reports the byte offset
   of the first differing byte with a hex window either side, or the index of
   the first differing point with the values from both sides.
-* **Bit-exact re-encode applies to lossy codecs too.** The reconstruction is
-  allowed to differ from the input; re-encoding it is not allowed to change
-  the bitstream. When it does, encoder and decoder disagree about internal
-  state and will drift further apart over a sequence. This is the check that a
-  reconstruction-only test cannot see.
+* **Bit-exact re-encoding tests idempotence.** A lossy codec may change
+  the reconstruction on another pass, and a valid format may allow more
+  than one encoding for a reconstruction. A mismatch alone does not
+  establish a decoder error.
 * **Nothing claimed, nothing checked.** For a lossy codec with no stated
   tolerance the reconstruction check is *skipped* rather than quietly passed
   or quietly failed — the same refusal philosophy as the BD gates in
   :mod:`pcc_eval.bdrate`.
-* **Reordering counts as a difference.** A codec that returns the right set of
-  points in a different order is not round-trip correct.
+* **Point order matters for this comparison.** Canonicalize the order first
+  if the application treats a point cloud as an unordered set.
 
 There is no codec in this module. It compares what you hand it.
 """
@@ -340,9 +336,8 @@ def verify_roundtrip(encode: Callable, decode: Callable, cloud, *,
     """Run every check against one point cloud and return a report.
 
     ``lossless=False`` drops the claim that the reconstruction equals the
-    input; the bit-exact re-encode check still runs and is still the one that
-    matters. Give ``atol`` to check a lossy codec against the tolerance it
-    actually claims.
+    input. Byte-identical re-encoding is still tested, even for lossy codecs.
+    Supply a positive ``atol`` to check a lossy reconstruction tolerance.
 
     The report is falsy if any check failed, so it reads as an assertion, and
     :meth:`RoundTripReport.summary` prints the location of every failure.
